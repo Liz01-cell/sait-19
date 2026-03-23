@@ -1,0 +1,267 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+    <meta charset="UTF-8">
+    <title>Магазин</title>
+    <style>
+        body { font-family: sans-serif; padding: 20px; }
+        .product-card { border: 1px solid #ccc; padding: 15px; margin: 10px 0; border-radius: 5px; background: #f9f9f9; }
+        .error { color: red; font-weight: bold; }
+        .success { color: green; font-weight: bold; }
+        button { padding: 10px 20px; cursor: pointer; margin: 5px; }
+        select, input { padding: 8px; margin: 5px; }
+
+        .filters { margin-bottom: 20px; padding: 15px; background: #e8e8e8; border-radius: 5px; }
+        #output { margin-top: 20px; }
+        .single-product { margin: 20px 0; padding: 15px; background: #e0f7fa; border-radius: 5px; }
+        label { margin-right: 15px; }
+    </style>
+</head>
+<body>
+
+    <h1> Магазин</h1>
+
+    <div class="filters">
+        <h3>Фильтры:</h3>
+        <label>Категория: 
+            <select id="categoryFilter">
+                <option value="">Все категории</option>
+
+            </select>
+        </label>
+        
+        <label>Сортировка: 
+            <select id="sortFilter">
+                <option value="">По умолчанию</option>
+                <option value="price_asc">По цене (возр)</option>
+                <option value="price_desc">По цене (убыв)</option>
+            </select>
+        </label>
+        
+        <button onclick="loadAllProducts()">Загрузить товары</button>
+        <button onclick="resetFilters()">Сбросить</button>
+
+    </div>
+
+    <div class="single-product">
+        <h3>Загрузить конкретный товар:</h3>
+        <input type="number" id="productId" placeholder="Введите ID товара" min="1">
+        <button onclick="loadSingleProduct()">Загрузить товар по ID</button>
+    </div>
+
+    <h2>Результат:</h2>
+    <div id="output"></div>
+    <script>
+        //feth зсетевые запросы, возвращает промис, позволяет работать с асинхрон операциями 
+        // Базовый URL для обращения к API (путь к index.php в папке api)
+        const apiUrl = 'api/index.php';
+        
+        // Получаем ссылки на ключевые элементы DOM для работы с ними в JS
+        const outputDiv = document.getElementById('output'); // Контейнер для вывода товаров или ошибок
+        const categorySelect = document.getElementById('categoryFilter'); // Выпадающий список категорий
+        const sortSelect = document.getElementById('sortFilter'); // Выпадающий список сортировки
+        const productIdInput = document.getElementById('productId'); // Поле ввода ID товара
+
+        /**
+         * Вспомогательная функция для создания элементов DOM
+         * @param {string} tag - HTML-тег элемента (например, 'div', 'p')
+         * @param {string} className - CSS-класс для элемента (опционально)
+         * @param {string} textContent - Текст внутри элемента (опционально)
+         * @returns {HTMLElement} Созданный элемент
+         */
+        function createElement(tag, className, textContent = '') {
+            const element = document.createElement(tag); // Создаем элемент по тегу
+            if (className) element.className = className; // Присваиваем класс для стилей
+            if (textContent) element.textContent = textContent; // Устанавливаем текст
+            return element; // Возвращаем готовый элемент для вставки в страницу
+        }
+
+        /**
+         * Функция загрузки списка всех товаров с фильтрами и сортировкой
+         * Использует async/await и fetch()
+         */
+        async function loadAllProducts() {
+            try {
+                // Получаем текущие значения из выпадающих списков фильтров
+                const category = categorySelect.value; // ID выбранной категории (или пустая строка)
+                const sort = sortSelect.value; // Значение сортировки (price_asc / price_desc)
+                
+                // Формирование URL запроса с параметрами
+                let url = `${apiUrl}?`; // Начинаем с базового адреса
+                if (category) url += `category=${category}&`; // Добавляем фильтр категории, если выбран
+                if (sort) url += `sort=${sort}`; // Добавляем параметр сортировки, если выбран
+                
+                console.log('Request:', url); // Логирование для отладки
+                
+                // Асинхронный запрос к API с помощью fetch() (возвращает Promise)
+                const response = await fetch(url); // Ждем ответа от сервера
+                const data = await response.json(); // Парсим ответ в JSON-объект
+                
+                console.log('Answer:', data); // Логирование полученного ответа для отладки
+                
+                // Очистка контейнера output перед новым выводом (удаляем старые товары)
+                while (outputDiv.firstChild) {
+                    outputDiv.removeChild(outputDiv.firstChild);
+                }
+                
+                // Проверка успешности ответа от сервера (поле success или products)
+                if (data.success || data.products) {
+                    // Заполняем выпадающий список категориями (если он ещё пуст и данные пришли)
+                    if (data.categories && categorySelect.options.length === 1) {
+                        data.categories.forEach(cat => {
+                            const option = document.createElement('option');
+                            option.value = cat.id; // Значение, которое уйдет в запрос
+                            option.textContent = cat.name; // Текст, который видит пользователь
+                            categorySelect.appendChild(option); // Добавляем опцию в select
+                        });
+                    }
+                    
+                    // Вывод списка товаров, если они есть в ответе
+                    if (data.products && data.products.length > 0) {
+                        const successMsg = createElement();
+                        outputDiv.appendChild(successMsg);
+                        
+                        // Цикл по каждому товару из массива products
+                        data.products.forEach(product => {
+                            // Создаем карточку товара с классом для стилей
+                            const card = createElement('div', 'product-card');
+                            
+                            // Заголовок карточки - название товара
+                            const title = createElement('h3', '', product.name);
+                            card.appendChild(title);
+                            
+                            // ID товара
+                            const idText = createElement('p', '', `ID: ${product.id}`);
+                            card.appendChild(idText);
+                            
+                            // Категория товара (с проверкой на пустое значение)
+                            const categoryText = createElement('p', '', `Category: ${product.category_name || 'No category'}`);
+                            card.appendChild(categoryText);
+                            
+                            // Цена товара (форматирована на сервере через number_format)
+                            const priceText = createElement('p', '', `Price: ${product.price} $`);
+                            card.appendChild(priceText);
+                            
+                            // Описание товара
+                            const descText = createElement('p', '', `Description: ${product.description}`);
+                            card.appendChild(descText);
+                            
+                            // Добавляем готовую карточку в контейнер вывода
+                            outputDiv.appendChild(card);
+                        });
+                    } else if (data.error) {
+                        // Если в ответе есть поле error, выводим его красным цветом
+                        const errorMsg = createElement('p', 'error', ` ${data.error}`);
+                        outputDiv.appendChild(errorMsg);
+                    }
+                } else if (data.error) {
+                    // Альтернативная проверка на ошибку
+                    const errorMsg = createElement('p', 'error', ` ${data.error}`);
+                    outputDiv.appendChild(errorMsg);
+                }
+            } catch (error) {
+                // Блок catch: обработка ошибок сети или сервера 
+                console.error('Error:', error); // Вывод детали ошибки в консоль
+                
+                // Очищаем output перед показом ошибки
+                while (outputDiv.firstChild) {
+                    outputDiv.removeChild(outputDiv.firstChild);
+                }
+                // Показываем пользователю понятное сообщение об ошибке fetch
+                const errorMsg = createElement('p', 'error', ` Error fetch: ${error.message}`);
+                outputDiv.appendChild(errorMsg);
+            }
+        }
+
+        /**
+         * Функция загрузки конкретного товара по ID
+         * Отправляет запрос вида: api/index.php?id=1
+         */
+        async function loadSingleProduct() {
+            const id = productIdInput.value; // Получаем значение из поля ввода
+
+            // Валидация: проверяем, что ID введен и больше 0
+            if (!id || id < 1) {
+                while (outputDiv.firstChild) {
+                    outputDiv.removeChild(outputDiv.firstChild);
+                }
+                const errorMsg = createElement('p', 'error', 'Product ID is not specified');                
+                outputDiv.appendChild(errorMsg);
+                return; // Прерываем выполнение функции, если валидация не прошла
+            }
+            
+            try {
+                // Формируем URL с параметром id и отправляем запрос через fetch
+                const response = await fetch(`${apiUrl}?id=${id}`);
+                const data = await response.json(); // Парсим JSON-ответ
+                
+                console.log('Answer (goods):', data); // Лог для отладки
+                
+                // Очистка контейнера перед выводом нового результата
+                while (outputDiv.firstChild) {
+                    outputDiv.removeChild(outputDiv.firstChild);
+                }
+                
+                // Если товар найден (success: true и есть поле data)
+                if (data.success && data.data) {
+                    const product = data.data; // Извлекаем данные товара из ответа
+                    
+                    // Сообщение об успехе
+                    const successMsg = createElement('p', 'success', ' Product found!');
+                    outputDiv.appendChild(successMsg);
+                    
+                    // Создаем карточку товара (аналогично списку)
+                    const card = createElement('div', 'product-card');
+                    
+                    const title = createElement('h3', '', product.name);
+                    card.appendChild(title);
+                    
+                    const idText = createElement('p', '', `ID: ${product.id}`);
+                    card.appendChild(idText);
+                    
+                    const categoryText = createElement('p', '', `Category: ${product.category_name || 'No category'}`);
+                    card.appendChild(categoryText);
+                    
+                    const priceText = createElement('p', '', `Price: ${product.price} $`);
+                    card.appendChild(priceText);
+                    
+                    const descText = createElement('p', '', `Description: ${product.description}`);
+                    card.appendChild(descText);
+                    
+                    outputDiv.appendChild(card);
+                } else if (data.message) {
+                    // Если сервер вернул сообщение (например, "Товар не найден")
+                    const errorMsg = createElement('p', 'error', ` ${data.message}`);
+                    outputDiv.appendChild(errorMsg);
+                } else {
+                    // Запасной вариант сообщения, если структура ответа неожиданная
+                    const errorMsg = createElement('p', 'error', ' Product not found');
+                    outputDiv.appendChild(errorMsg);
+                }
+            } catch (error) {
+                // Обработка ошибок сети/сервера для запроса по ID
+                console.error('Error:', error);
+                while (outputDiv.firstChild) {
+                    outputDiv.removeChild(outputDiv.firstChild);
+                }
+                const errorMsg = createElement('p', 'error', ` Error fetch: ${error.message}`);
+                outputDiv.appendChild(errorMsg);
+            }
+        }
+
+        /**
+         * Функция сброса всех фильтров и полей ввода
+         */
+        function resetFilters() {
+            categorySelect.value = ''; // Сбрасываем категорию на "Все категории"
+            sortSelect.value = ''; // Сбрасываем сортировку на "По умолчанию"
+            productIdInput.value = ''; // Очищаем поле ввода ID
+            
+            loadAllProducts(); // Автоматически перезагружаем список товаров без фильтров
+        }
+
+        // Автоматическая загрузка товаров при первом открытии страницы
+        window.onload = loadAllProducts;
+    </script>
+</body>
+</html>
